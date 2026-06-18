@@ -1,0 +1,618 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>BLS → Excel · Series builder</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --ink:#13243f; --ink-2:#33445f; --muted:#5d6b80;
+    --page:#e9ecf1; --card:#ffffff; --line:#d6dbe4; --line-2:#e7eaf0;
+    --accent:#0f766e; --accent-press:#0b5d56; --accent-soft:#e2f1ef;
+    --warn-bg:#fdf4e3; --warn-line:#e0a23c; --warn-ink:#7a4a06;
+    --code-bg:#0f1b30; --code-ink:#d6e0f0; --code-dim:#7e8db0;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+    --sans:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;
+    --disp:"Space Grotesk",var(--sans);
+    --r:10px;
+  }
+  *{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
+  body{margin:0;background:var(--page);color:var(--ink);font-family:var(--sans);
+       font-size:15px;line-height:1.5;}
+  .wrap{max-width:980px;margin:0 auto;padding:28px 20px 80px;}
+  a{color:var(--accent);}
+
+  /* Header */
+  header.top{display:flex;flex-direction:column;gap:6px;margin-bottom:22px;}
+  .kicker{font-family:var(--mono);font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--accent);}
+  h1{font-family:var(--disp);font-weight:700;font-size:28px;line-height:1.1;margin:0;letter-spacing:-.01em;}
+  .sub{color:var(--muted);max-width:62ch;}
+
+  /* Cards */
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);
+        padding:18px 18px;margin-bottom:16px;}
+  .card > h2{font-family:var(--disp);font-weight:600;font-size:14px;letter-spacing:.02em;
+             text-transform:uppercase;color:var(--ink-2);margin:0 0 14px;}
+  .step-n{font-family:var(--mono);color:var(--accent);margin-right:8px;}
+
+  /* Survey tabs */
+  .tabs{display:flex;gap:8px;flex-wrap:wrap;}
+  .tab{flex:1 1 0;min-width:150px;cursor:pointer;border:1px solid var(--line);background:#fbfcfe;
+       border-radius:var(--r);padding:14px 14px;text-align:left;transition:.15s;}
+  .tab:hover{border-color:var(--accent);}
+  .tab.active{border-color:var(--accent);background:var(--accent-soft);box-shadow:inset 0 0 0 1px var(--accent);}
+  .tab .t-name{font-family:var(--disp);font-weight:600;font-size:15px;}
+  .tab .t-desc{font-size:12.5px;color:var(--muted);margin-top:2px;}
+  .tab .t-code{font-family:var(--mono);font-size:11px;color:var(--accent-press);margin-top:6px;}
+
+  /* Form rows */
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;}
+  label.fld{display:block;font-size:12.5px;font-weight:600;color:var(--ink-2);margin-bottom:5px;}
+  select,input[type=text],input[type=number]{width:100%;padding:9px 10px;border:1px solid var(--line);
+       border-radius:8px;font:inherit;background:#fff;color:var(--ink);}
+  select:focus,input:focus{outline:2px solid var(--accent);outline-offset:1px;border-color:var(--accent);}
+  .hint{font-size:12px;color:var(--muted);margin-top:5px;}
+  .seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;}
+  .seg button{border:0;background:#fff;padding:9px 14px;font:inherit;cursor:pointer;color:var(--ink-2);}
+  .seg button + button{border-left:1px solid var(--line);}
+  .seg button.on{background:var(--accent);color:#fff;}
+
+  /* Tree */
+  .tree-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;}
+  .tree-tools button{background:none;border:0;color:var(--accent);font:inherit;cursor:pointer;padding:2px 6px;}
+  .tree{border:1px solid var(--line-2);border-radius:8px;max-height:340px;overflow:auto;padding:6px 4px;}
+  .node{display:flex;align-items:flex-start;gap:9px;padding:5px 8px;border-radius:6px;}
+  .node:hover{background:#f4f6f9;}
+  .node.flagged{background:var(--warn-bg);}
+  .node input{margin-top:3px;flex:none;}
+  .node .lab{flex:1;}
+  .node .nm{font-size:14px;}
+  .node .sid{display:block;font-family:var(--mono);font-size:11px;color:var(--muted);margin-top:1px;}
+  .node.lvl0 .nm{font-weight:700;}
+  .node.lvl1 .nm{font-weight:600;}
+  .badge{font-family:var(--mono);font-size:10px;color:var(--accent-press);background:var(--accent-soft);
+         border-radius:4px;padding:1px 5px;margin-left:6px;vertical-align:1px;}
+
+  /* Warning */
+  .warn{display:none;background:var(--warn-bg);border:1px solid var(--warn-line);color:var(--warn-ink);
+        border-radius:8px;padding:11px 13px;margin-top:12px;font-size:13.5px;}
+  .warn.show{display:block;}
+  .warn b{font-weight:700;}
+  .warn ul{margin:6px 0 0;padding-left:18px;}
+
+  /* Selected summary */
+  .summary{display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
+  .count{font-family:var(--disp);font-weight:700;font-size:30px;line-height:1;}
+  .count small{font-family:var(--sans);font-weight:500;font-size:13px;color:var(--muted);margin-left:6px;}
+
+  /* Generate */
+  .actions{display:flex;gap:12px;align-items:center;flex-wrap:wrap;}
+  .btn{font:inherit;font-weight:600;border:0;border-radius:9px;padding:12px 20px;cursor:pointer;}
+  .btn.primary{background:var(--accent);color:#fff;}
+  .btn.primary:hover{background:var(--accent-press);}
+  .btn.primary:disabled{background:#aab4c2;cursor:not-allowed;}
+  .btn.ghost{background:#fff;border:1px solid var(--line);color:var(--ink);}
+  .opts{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--ink-2);}
+  .opts label{display:inline-flex;gap:7px;align-items:center;cursor:pointer;}
+
+  /* Code output */
+  .codewrap{position:relative;display:none;}
+  .codewrap.show{display:block;}
+  .codebar{display:flex;justify-content:space-between;align-items:center;
+           background:#0a1426;border:1px solid #1f2c45;border-bottom:0;border-radius:8px 8px 0 0;padding:8px 12px;}
+  .codebar span{font-family:var(--mono);font-size:12px;color:var(--code-dim);}
+  .copybtn{background:#1b2942;border:1px solid #2c3f63;color:#cfe;border-radius:6px;padding:6px 12px;
+           font:inherit;font-size:12.5px;cursor:pointer;}
+  .copybtn.done{background:var(--accent);border-color:var(--accent);color:#fff;}
+  textarea#code{width:100%;height:300px;resize:vertical;background:var(--code-bg);color:var(--code-ink);
+       border:1px solid #1f2c45;border-radius:0 0 8px 8px;padding:14px;font-family:var(--mono);
+       font-size:12.5px;line-height:1.55;white-space:pre;tab-size:2;}
+
+  /* Excel steps */
+  ol.steps{margin:0;padding-left:0;list-style:none;counter-reset:s;}
+  ol.steps li{counter-increment:s;position:relative;padding:8px 0 8px 40px;border-bottom:1px solid var(--line-2);}
+  ol.steps li:last-child{border-bottom:0;}
+  ol.steps li::before{content:counter(s);position:absolute;left:0;top:8px;width:26px;height:26px;
+       display:flex;align-items:center;justify-content:center;background:var(--accent-soft);color:var(--accent-press);
+       font-family:var(--mono);font-weight:600;font-size:13px;border-radius:7px;}
+  ol.steps code{font-family:var(--mono);font-size:12.5px;background:#eef1f6;padding:1px 5px;border-radius:4px;}
+  .path{font-family:var(--mono);font-size:12.5px;background:#eef1f6;padding:2px 6px;border-radius:5px;}
+
+  footer{margin-top:26px;color:var(--muted);font-size:12.5px;}
+  footer .keynote{background:#fff;border:1px solid var(--line);border-left:3px solid var(--accent);
+       border-radius:8px;padding:11px 13px;margin-bottom:12px;color:var(--ink-2);}
+  @media(max-width:560px){ h1{font-size:23px} .count{font-size:24px} }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="top">
+    <div class="kicker">Bureau of Labor Statistics · Power Query builder</div>
+    <h1>Pull BLS data into Excel without touching a Series ID</h1>
+    <p class="sub">Pick what you want in plain English. This builds the exact Series IDs on the back end and
+    writes ready-to-paste Power Query code. Nothing is sent anywhere — your key stays in your browser.</p>
+  </header>
+
+  <!-- 1 · Survey -->
+  <section class="card">
+    <h2><span class="step-n">01</span>What are you measuring?</h2>
+    <div class="tabs" id="tabs"></div>
+  </section>
+
+  <!-- 2 · Filters -->
+  <section class="card">
+    <h2><span class="step-n">02</span>Filters</h2>
+    <div id="filters" class="grid"></div>
+  </section>
+
+  <!-- 3 · Line items -->
+  <section class="card">
+    <div class="tree-head">
+      <h2 style="margin:0"><span class="step-n">03</span><span id="treeTitle">Line items</span></h2>
+      <div class="tree-tools">
+        <button type="button" id="expandAll" style="display:none"></button>
+        <button type="button" id="clearAll">Clear all</button>
+      </div>
+    </div>
+    <p class="hint" style="margin-top:0">Bold rows are umbrella totals; indented rows roll up into them. Check the lines you want — the Series ID for each appears beneath it.</p>
+    <div class="tree" id="tree"></div>
+    <div class="warn" id="warn"></div>
+  </section>
+
+  <!-- 4 · Range + key -->
+  <section class="card">
+    <h2><span class="step-n">04</span>Time range &amp; key</h2>
+    <div class="grid">
+      <div>
+        <label class="fld" for="sy">Start year</label>
+        <input type="number" id="sy" value="2015" min="1939" max="2026" />
+      </div>
+      <div>
+        <label class="fld" for="ey">End year</label>
+        <input type="number" id="ey" value="2024" min="1939" max="2026" />
+        <div class="hint" id="rangeHint">Up to 20 years per pull with a key.</div>
+      </div>
+      <div>
+        <label class="fld" for="key">BLS registration key</label>
+        <input type="text" id="key" placeholder="paste your key" autocomplete="off" spellcheck="false" />
+        <div class="hint">Free at <a href="https://data.bls.gov/registrationEngine/" target="_blank" rel="noopener">data.bls.gov/registrationEngine</a></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 5 · Generate -->
+  <section class="card">
+    <h2><span class="step-n">05</span>Generate</h2>
+    <div class="summary" style="margin-bottom:14px">
+      <div class="count"><span id="cnt">0</span><small id="cntLabel">series selected</small></div>
+    </div>
+    <div class="actions" style="margin-bottom:14px">
+      <button class="btn primary" id="gen" disabled>Generate Excel code</button>
+      <div class="opts">
+        <label><input type="checkbox" id="optAnnual"> Annual figures only</label>
+        <label><input type="checkbox" id="optDate"> Add a Date column</label>
+      </div>
+    </div>
+
+    <div class="codewrap" id="codewrap">
+      <div class="codebar">
+        <span>Power Query M · paste into the Advanced Editor</span>
+        <button class="copybtn" id="copy">Copy code</button>
+      </div>
+      <textarea id="code" readonly spellcheck="false"></textarea>
+    </div>
+  </section>
+
+  <!-- 6 · Excel steps -->
+  <section class="card">
+    <h2><span class="step-n">06</span>Run it in Excel</h2>
+    <ol class="steps">
+      <li>In Excel: <span class="path">Data → Get Data → From Other Sources → Blank Query</span>.</li>
+      <li>In the Power Query window: <span class="path">Home → Advanced Editor</span>. Delete what's there, paste the code, click <b>Done</b>.</li>
+      <li>If asked for credentials, choose <b>Anonymous</b> for <code>https://api.bls.gov/</code> and click <b>Connect</b>. (The key rides inside the request, not the sign-in.)</li>
+      <li>If a privacy warning appears, set the source to <b>Public</b>, or <span class="path">File → Options and settings → Query Options → Privacy → Ignore privacy levels</span>.</li>
+      <li>Click <b>Close &amp; Load</b>. Your table lands on a new sheet, one row per observation, stamped with label, level, and parent.</li>
+    </ol>
+  </section>
+
+  <footer>
+    <div class="keynote"><b>Keep your key private.</b> It's written into the generated code. That's fine for your own workbook, but don't paste the code into shared docs or chats with the key still in it.</div>
+    <p>This starter covers the common umbrella categories for each survey. The code tables are easy to extend — ask for more industries, occupations, metro areas, or CPI items and they drop straight in. Data source: U.S. Bureau of Labor Statistics Public Data API v2.</p>
+  </footer>
+
+</div>
+
+<script>
+/* ============================================================
+   DATA  —  every code below is verified against BLS docs.
+   Each node: {code, name, parent}  (parent = code of umbrella, or null)
+   ============================================================ */
+
+const STATES = [
+  ["01","Alabama"],["02","Alaska"],["04","Arizona"],["05","Arkansas"],["06","California"],
+  ["08","Colorado"],["09","Connecticut"],["10","Delaware"],["11","District of Columbia"],
+  ["12","Florida"],["13","Georgia"],["15","Hawaii"],["16","Idaho"],["17","Illinois"],
+  ["18","Indiana"],["19","Iowa"],["20","Kansas"],["21","Kentucky"],["22","Louisiana"],
+  ["23","Maine"],["24","Maryland"],["25","Massachusetts"],["26","Michigan"],["27","Minnesota"],
+  ["28","Mississippi"],["29","Missouri"],["30","Montana"],["31","Nebraska"],["32","Nevada"],
+  ["33","New Hampshire"],["34","New Jersey"],["35","New Mexico"],["36","New York"],
+  ["37","North Carolina"],["38","North Dakota"],["39","Ohio"],["40","Oklahoma"],["41","Oregon"],
+  ["42","Pennsylvania"],["44","Rhode Island"],["45","South Carolina"],["46","South Dakota"],
+  ["47","Tennessee"],["48","Texas"],["49","Utah"],["50","Vermont"],["51","Virginia"],
+  ["53","Washington"],["54","West Virginia"],["55","Wisconsin"],["56","Wyoming"],["72","Puerto Rico"]
+];
+
+/* ---- Employment: State & Area Employment (SM) ---- */
+const SAE_INDUSTRY = [
+  {code:"00000000", name:"Total nonfarm",                 parent:null},
+  {code:"05000000", name:"Total private",                 parent:"00000000"},
+  {code:"06000000", name:"Goods-producing",               parent:"05000000"},
+  {code:"10000000", name:"Mining and logging",            parent:"06000000"},
+  {code:"20000000", name:"Construction",                  parent:"06000000"},
+  {code:"30000000", name:"Manufacturing",                 parent:"06000000"},
+  {code:"08000000", name:"Private service-providing",     parent:"05000000"},
+  {code:"40000000", name:"Trade, transportation & utilities", parent:"08000000"},
+  {code:"50000000", name:"Information",                   parent:"08000000"},
+  {code:"55000000", name:"Financial activities",          parent:"08000000"},
+  {code:"60000000", name:"Professional & business services", parent:"08000000"},
+  {code:"65000000", name:"Education & health services",   parent:"08000000"},
+  {code:"70000000", name:"Leisure & hospitality",         parent:"08000000"},
+  {code:"80000000", name:"Other services",                parent:"08000000"},
+  {code:"90000000", name:"Government",                    parent:"00000000"}
+];
+const SAE_DATATYPE = [
+  ["01","All employees, in thousands"],
+  ["02","Average weekly hours of all employees"],
+  ["03","Average hourly earnings of all employees"]
+];
+
+/* ---- Wages: Occupational Employment & Wage Statistics (OE) ---- */
+const OEWS_OCC = [
+  {code:"000000", name:"All occupations",                         parent:null},
+  {code:"110000", name:"Management",                              parent:"000000"},
+  {code:"130000", name:"Business & financial operations",         parent:"000000"},
+  {code:"150000", name:"Computer & mathematical",                 parent:"000000"},
+  {code:"170000", name:"Architecture & engineering",              parent:"000000"},
+  {code:"190000", name:"Life, physical & social science",         parent:"000000"},
+  {code:"210000", name:"Community & social service",              parent:"000000"},
+  {code:"230000", name:"Legal",                                   parent:"000000"},
+  {code:"250000", name:"Educational instruction & library",       parent:"000000"},
+  {code:"270000", name:"Arts, design, entertainment, sports & media", parent:"000000"},
+  {code:"290000", name:"Healthcare practitioners & technical",    parent:"000000"},
+  {code:"310000", name:"Healthcare support",                      parent:"000000"},
+  {code:"330000", name:"Protective service",                      parent:"000000"},
+  {code:"350000", name:"Food preparation & serving",             parent:"000000"},
+  {code:"370000", name:"Building & grounds cleaning & maintenance", parent:"000000"},
+  {code:"390000", name:"Personal care & service",                parent:"000000"},
+  {code:"410000", name:"Sales & related",                         parent:"000000"},
+  {code:"430000", name:"Office & administrative support",         parent:"000000"},
+  {code:"450000", name:"Farming, fishing & forestry",            parent:"000000"},
+  {code:"470000", name:"Construction & extraction",              parent:"000000"},
+  {code:"490000", name:"Installation, maintenance & repair",     parent:"000000"},
+  {code:"510000", name:"Production",                              parent:"000000"},
+  {code:"530000", name:"Transportation & material moving",       parent:"000000"}
+];
+const OEWS_DATATYPE = [
+  ["13","Annual median wage"],
+  ["04","Annual mean wage"],
+  ["08","Hourly median wage"],
+  ["03","Hourly mean wage"],
+  ["01","Employment"]
+];
+
+/* ---- Prices: Consumer Price Index (CU) ---- */
+const CPI_AREAS = [
+  ["0000","U.S. city average"],
+  ["0100","Northeast region"],
+  ["0200","Midwest region"],
+  ["0300","South region"],
+  ["0400","West region"]
+];
+const CPI_ITEMS = [
+  {code:"SA0",    name:"All items",                       parent:null},
+  {code:"SA0L1E", name:"All items less food & energy (core CPI)", parent:"SA0"},
+  {code:"SA0E",   name:"Energy",                          parent:"SA0"},
+  {code:"SAF",    name:"Food & beverages",                parent:"SA0"},
+  {code:"SAF1",   name:"Food",                            parent:"SAF"},
+  {code:"SAF11",  name:"Food at home",                    parent:"SAF1"},
+  {code:"SAH",    name:"Housing",                         parent:"SA0"},
+  {code:"SAA",    name:"Apparel",                         parent:"SA0"},
+  {code:"SAT",    name:"Transportation",                  parent:"SA0"},
+  {code:"SETA",   name:"New & used motor vehicles",       parent:"SAT"},
+  {code:"SETA01", name:"New vehicles",                    parent:"SETA"},
+  {code:"SETA02", name:"Used cars & trucks",              parent:"SETA"},
+  {code:"SETB",   name:"Motor fuel",                      parent:"SAT"},
+  {code:"SETB01", name:"Gasoline (all types)",            parent:"SETB"},
+  {code:"SAM",    name:"Medical care",                    parent:"SA0"},
+  {code:"SAM1",   name:"Medical care commodities",        parent:"SAM"},
+  {code:"SAM2",   name:"Medical care services",           parent:"SAM"},
+  {code:"SAR",    name:"Recreation",                      parent:"SA0"},
+  {code:"SAE",    name:"Education & communication",       parent:"SA0"},
+  {code:"SAG",    name:"Other goods & services",          parent:"SA0"}
+];
+
+/* ============================================================
+   SURVEY CONFIGS
+   ============================================================ */
+const SURVEYS = {
+  sae: {
+    name:"Employment", desc:"Jobs by industry & state", prefix:"SM*",
+    treeTitle:"Industries", nodes:SAE_INDUSTRY,
+    filters:[
+      {id:"state", label:"State", type:"select", opts:STATES, def:"06"},
+      {id:"seasonal", label:"Adjustment", type:"seg", opts:[["U","Not seasonally adjusted"],["S","Seasonally adjusted"]], def:"U"},
+      {id:"datatype", label:"Measure", type:"select", opts:SAE_DATATYPE, def:"01"}
+    ],
+    note:"Statewide totals. Ask to add metro areas or detailed industries anytime.",
+    build:(f,node)=> "SM"+f.seasonal+f.state+"00000"+node.code+f.datatype
+  },
+  oews: {
+    name:"Wages", desc:"Pay by occupation", prefix:"OEU*",
+    treeTitle:"Occupations", nodes:OEWS_OCC,
+    filters:[
+      {id:"geo", label:"Geography", type:"seg", opts:[["N","National"],["S","A state"]], def:"N"},
+      {id:"state", label:"State", type:"select", opts:STATES, def:"06", showIf:f=>f.geo==="S"},
+      {id:"datatype", label:"Measure", type:"select", opts:OEWS_DATATYPE, def:"13"}
+    ],
+    note:"All-industry estimates. OEWS is annual. Ask to add metros or detailed occupations.",
+    build:(f,node)=>{
+      const area = f.geo==="N" ? "0000000" : (f.state+"00000");
+      return "OEU"+f.geo+area+"000000"+node.code+f.datatype;
+    }
+  },
+  cpi: {
+    name:"Prices (CPI)", desc:"Inflation by category", prefix:"CU*",
+    treeTitle:"Price categories", nodes:CPI_ITEMS,
+    filters:[
+      {id:"area", label:"Area", type:"select", opts:CPI_AREAS, def:"0000"},
+      {id:"seasonal", label:"Adjustment", type:"seg", opts:[["U","Not seasonally adjusted"],["S","Seasonally adjusted"]], def:"U"}
+    ],
+    note:"Not every category is seasonally adjusted — if SA returns nothing, switch to NSA.",
+    build:(f,node)=> "CU"+f.seasonal+"R"+f.area+node.code
+  }
+};
+
+/* ============================================================
+   STATE + RENDERING
+   ============================================================ */
+let current = "sae";
+let filterVals = {};
+let selected = new Set();   // set of node codes
+
+const $ = s => document.querySelector(s);
+const el = (t,c)=>{const e=document.createElement(t); if(c)e.className=c; return e;};
+
+function depthOf(node, nodes){
+  let d=0, p=node.parent;
+  while(p){ d++; p = (nodes.find(n=>n.code===p)||{}).parent; }
+  return d;
+}
+function ancestorsOf(code, nodes){
+  const out=[]; let p=(nodes.find(n=>n.code===code)||{}).parent;
+  while(p){ out.push(p); p=(nodes.find(n=>n.code===p)||{}).parent; }
+  return out;
+}
+
+function renderTabs(){
+  const box=$("#tabs"); box.innerHTML="";
+  Object.entries(SURVEYS).forEach(([k,s])=>{
+    const b=el("button","tab"+(k===current?" active":""));
+    b.innerHTML=`<div class="t-name">${s.name}</div><div class="t-desc">${s.desc}</div><div class="t-code">${s.prefix}</div>`;
+    b.onclick=()=>{ current=k; selected=new Set(); initFilters(); renderAll(); };
+    box.appendChild(b);
+  });
+}
+
+function initFilters(){
+  filterVals={};
+  SURVEYS[current].filters.forEach(f=> filterVals[f.id]=f.def );
+}
+
+function renderFilters(){
+  const box=$("#filters"); box.innerHTML="";
+  SURVEYS[current].filters.forEach(f=>{
+    if(f.showIf && !f.showIf(filterVals)) return;
+    const wrap=el("div");
+    const lab=el("label","fld"); lab.textContent=f.label; wrap.appendChild(lab);
+    if(f.type==="select"){
+      const sel=el("select");
+      f.opts.forEach(([v,t])=>{ const o=el("option"); o.value=v; o.textContent=t; if(v===filterVals[f.id])o.selected=true; sel.appendChild(o); });
+      sel.onchange=()=>{ filterVals[f.id]=sel.value; renderFilters(); renderTree(); updateSummary(); };
+      wrap.appendChild(sel);
+    } else if(f.type==="seg"){
+      const seg=el("div","seg");
+      f.opts.forEach(([v,t])=>{ const b=el("button",v===filterVals[f.id]?"on":""); b.type="button"; b.textContent=t;
+        b.onclick=()=>{ filterVals[f.id]=v; renderFilters(); renderTree(); updateSummary(); }; seg.appendChild(b); });
+      wrap.appendChild(seg);
+    }
+    box.appendChild(wrap);
+  });
+  const noteWrap=el("div"); noteWrap.style.gridColumn="1/-1";
+  const note=el("div","hint"); note.textContent=SURVEYS[current].note; noteWrap.appendChild(note);
+  box.appendChild(noteWrap);
+}
+
+function renderTree(){
+  const s=SURVEYS[current], box=$("#tree"); box.innerHTML="";
+  $("#treeTitle").textContent=s.treeTitle;
+  const flagged=overlapSet();
+  s.nodes.forEach(node=>{
+    const d=depthOf(node,s.nodes);
+    const row=el("label","node lvl"+Math.min(d,2)+(flagged.has(node.code)?" flagged":""));
+    row.style.marginLeft=(d*22)+"px";
+    const cb=el("input"); cb.type="checkbox"; cb.checked=selected.has(node.code);
+    cb.onchange=()=>{ cb.checked?selected.add(node.code):selected.delete(node.code); renderTree(); updateSummary(); };
+    const lab=el("div","lab");
+    const nm=el("span","nm"); nm.textContent=node.name;
+    if(d===0){ const bd=el("span","badge"); bd.textContent="TOTAL"; nm.appendChild(bd); }
+    lab.appendChild(nm);
+    const sid=el("span","sid"); sid.textContent=s.build(filterVals,node); lab.appendChild(sid);
+    row.appendChild(cb); row.appendChild(lab); box.appendChild(row);
+  });
+}
+
+function overlapSet(){
+  const s=SURVEYS[current], flagged=new Set();
+  selected.forEach(code=>{
+    ancestorsOf(code,s.nodes).forEach(a=>{
+      if(selected.has(a)){ flagged.add(code); flagged.add(a); }
+    });
+  });
+  return flagged;
+}
+
+function renderWarn(){
+  const s=SURVEYS[current], w=$("#warn"), pairs=[];
+  selected.forEach(code=>{
+    ancestorsOf(code,s.nodes).forEach(a=>{
+      if(selected.has(a)){
+        const child=s.nodes.find(n=>n.code===code).name;
+        const parent=s.nodes.find(n=>n.code===a).name;
+        pairs.push([parent,child]);
+      }
+    });
+  });
+  if(!pairs.length){ w.className="warn"; w.innerHTML=""; return; }
+  w.className="warn show";
+  w.innerHTML="<b>Heads up — overlapping selections.</b> These umbrella totals already include the sub-items below them, so don't add them together: "+
+    "<ul>"+pairs.map(p=>`<li><b>${p[0]}</b> already contains <b>${p[1]}</b></li>`).join("")+"</ul>"+
+    "That's fine to pull side by side — just don't sum across the levels.";
+}
+
+function updateSummary(){
+  $("#cnt").textContent=selected.size;
+  $("#cntLabel").textContent=" series selected";
+  $("#gen").disabled = selected.size===0;
+  renderWarn();
+}
+
+function renderAll(){ renderTabs(); renderFilters(); renderTree(); updateSummary(); $("#codewrap").className="codewrap"; }
+
+/* ============================================================
+   M-CODE GENERATOR
+   ============================================================ */
+function qm(t){ return '"'+String(t).replace(/"/g,'""')+'"'; }   // M-escaped quoted string
+
+function selectedItems(){
+  const s=SURVEYS[current];
+  return s.nodes.filter(n=>selected.has(n.code)).map(n=>({
+    id:s.build(filterVals,n),
+    label:n.name,
+    level:String(depthOf(n,s.nodes)),
+    parent:(s.nodes.find(x=>x.code===n.parent)||{}).name||""
+  }));
+}
+
+function buildM(items, sy, ey, key, annualOnly, addDate){
+  const idList   = items.map(i=>'        '+qm(i.id)).join(",\n");
+  const metaRows = items.map(i=>'            {'+qm(i.id)+', '+qm(i.label)+', '+qm(i.level)+', '+qm(i.parent)+'}').join(",\n");
+
+  const annualStep = annualOnly
+    ? '\n    Annual     = Table.SelectRows(Picked, each List.Contains({"M13","A01"}, [period])),' : '';
+  const joinSrc = annualOnly ? "Annual" : "Picked";
+
+  const dateBlock = addDate
+    ? ',\n    WithDate   = Table.AddColumn(Typed, "Date", each\n'+
+      '                    if Text.StartsWith([period], "M") and [period] <> "M13"\n'+
+      '                    then #date([year], Number.FromText(Text.End([period], 2)), 1)\n'+
+      '                    else if [period] = "M13" or [period] = "A01" then #date([year], 1, 1)\n'+
+      '                    else null, type date)' : '';
+  const finalStep = addDate ? "WithDate" : "Typed";
+
+  return `let
+    // ---- Edit these to re-run ----
+    StartYear = ${qm(sy)},
+    EndYear   = ${qm(ey)},
+    RegKey    = ${qm(key||"PASTE_YOUR_KEY")},
+
+    // Series IDs built from your selections
+    SeriesIDs = {
+${idList}
+    },
+
+    // Friendly labels + hierarchy, stamped onto every row
+    Meta = #table(
+        type table [seriesID = text, label = text, #"level" = text, parent = text],
+        {
+${metaRows}
+        }
+    ),
+
+    // ---- Request (key travels in the body; connection is Anonymous) ----
+    Body = "{""seriesid"":[""" & Text.Combine(SeriesIDs, """,""") & """],""startyear"":""" & StartYear & """,""endyear"":""" & EndYear & """,""registrationkey"":""" & RegKey & """}",
+    Response = Json.Document(
+        Web.Contents(
+            "https://api.bls.gov/publicAPI/v2/timeseries/data/",
+            [
+                Headers = [#"Content-Type" = "application/json"],
+                Content = Text.ToBinary(Body)
+            ]
+        )
+    ),
+
+    // ---- Reshape: one row per observation, tagged with its Series ID ----
+    SeriesList = Response[Results][series],
+    AsTable    = Table.FromList(SeriesList, Splitter.SplitByNothing(), {"S"}),
+    WithID     = Table.AddColumn(AsTable, "seriesID", each [S][seriesID], type text),
+    WithData   = Table.AddColumn(WithID, "Obs", each [S][data]),
+    Exploded   = Table.ExpandListColumn(WithData, "Obs"),
+    // Expand ONLY these fields — never "latest"/"footnotes" — so rows can't error
+    Fields     = Table.ExpandRecordColumn(Exploded, "Obs",
+                    {"year", "period", "periodName", "value"},
+                    {"year", "period", "periodName", "value"}),
+    Picked     = Table.SelectColumns(Fields, {"seriesID", "year", "period", "periodName", "value"}),${annualStep}
+
+    // ---- Stamp friendly label / level / parent ----
+    Joined     = Table.NestedJoin(${joinSrc}, {"seriesID"}, Meta, {"seriesID"}, "M", JoinKind.LeftOuter),
+    Labeled    = Table.ExpandTableColumn(Joined, "M", {"label", "level", "parent"}, {"label", "level", "parent"}),
+
+    // ---- Types (value parsed safely so blanks/footnotes stay null, not Error) ----
+    Typed = Table.TransformColumns(
+                Table.TransformColumnTypes(Labeled, {{"year", Int64.Type}}),
+                {{"value", each try Number.From(_) otherwise null, type number}}
+            )${dateBlock}
+in
+    ${finalStep}`;
+}
+
+function generate(){
+  const sy=$("#sy").value.trim(), ey=$("#ey").value.trim(), key=$("#key").value.trim();
+  const items=selectedItems();
+  $("#code").value=buildM(items, sy, ey, key, $("#optAnnual").checked, $("#optDate").checked);
+  $("#codewrap").className="codewrap show";
+  $("#copy").className="copybtn"; $("#copy").textContent="Copy code";
+}
+
+/* ============================================================
+   WIRING
+   ============================================================ */
+$("#gen").onclick=generate;
+$("#optAnnual").onchange=()=>{ if($("#codewrap").classList.contains("show")) generate(); };
+$("#optDate").onchange  =()=>{ if($("#codewrap").classList.contains("show")) generate(); };
+$("#clearAll").onclick=()=>{ selected=new Set(); renderTree(); updateSummary(); };
+
+$("#copy").onclick=async()=>{
+  const ta=$("#code");
+  try{ await navigator.clipboard.writeText(ta.value); }
+  catch(e){ ta.select(); document.execCommand("copy"); }
+  $("#copy").className="copybtn done"; $("#copy").textContent="Copied ✓";
+  setTimeout(()=>{ $("#copy").className="copybtn"; $("#copy").textContent="Copy code"; },1600);
+};
+
+function checkRange(){
+  const sy=+$("#sy").value, ey=+$("#ey").value, h=$("#rangeHint");
+  if(ey<sy){ h.textContent="End year is before start year."; h.style.color="var(--warn-ink)"; }
+  else if(ey-sy>19){ h.textContent="Over 20 years — the API may truncate. Split into two pulls."; h.style.color="var(--warn-ink)"; }
+  else{ h.textContent="Up to 20 years per pull with a key."; h.style.color="var(--muted)"; }
+}
+$("#sy").oninput=checkRange; $("#ey").oninput=checkRange;
+
+initFilters(); renderAll(); checkRange();
+</script>
+</body>
+</html>
